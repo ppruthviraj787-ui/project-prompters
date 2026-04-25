@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Aura — AI-powered multimodal mental health companion using CBT, facial emotion analysis, and voice insights." />
+  <meta property="og:title" content="Aura — Your Mental Health Companion" />
+  <meta property="og:description" content="An empathetic AI ecosystem for mental wellness — powered by CBT, facial affect, and voice analysis." />
+  <meta name="theme-color" content="#0a0e1a" />
+  <title>Aura — Mental Health Companion</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <link rel="stylesheet" href="./src/index.css" />
+</head>
+<body>
+  <div id="app">
+
+    <!-- Emergency Overlay -->
+    <div id="emergency-overlay" class="emergency-overlay hidden">
+      <div class="emergency-card">
+        <div class="emergency-icon">🆘</div>
+        <h2>You're Not Alone</h2>
+        <p>If you're having thoughts of harming yourself, please reach out to these helplines right now. They are available 24/7.</p>
+        <div class="helpline-grid">
+          <a href="tel:18602662345" class="helpline-item" id="helpline-vandrevala">
+            <span class="helpline-name">Vandrevala Foundation</span>
+            <span class="helpline-number">1860-2662-345</span>
+            <span class="helpline-avail">24/7 · Free</span>
+          </a>
+          <a href="tel:9152987821" class="helpline-item" id="helpline-icall">
+            <span class="helpline-name">iCall (TISS)</span>
+            <span class="helpline-number">9152987821</span>
+            <span class="helpline-avail">Monday–Saturday</span>
+          </a>
+          <a href="tel:9820466627" class="helpline-item" id="helpline-aasra">
+            <span class="helpline-name">AASRA</span>
+            <span class="helpline-number">9820466627</span>
+            <span class="helpline-avail">24/7</span>
+          </a>
+          <a href="tel:112" class="helpline-item helpline-emergency" id="helpline-emergency">
+            <span class="helpline-name">Emergency Services</span>
+            <span class="helpline-number">112</span>
+            <span class="helpline-avail">National Emergency</span>
+          </a>
+        </div>
+        <p class="emergency-disclaimer">Aura is not a replacement for professional help. These trained counselors are here for you.</p>
+        <button id="emergency-close-btn" class="btn-secondary">I'm Safe, Close</button>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Main Layout -->
+    <div class="app-layout">
+
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <div class="logo">
+            <div class="logo-icon">🌀</div>
+            <span class="logo-text">Aura</span>
+          </div>
+          <div class="logo-tagline">Mental Health Companion</div>
+        </div>
+
+        <nav class="sidebar-nav">
+          <button class="nav-item active" id="nav-chat" data-panel="chat">
+            <i data-lucide="message-circle"></i>
+            <span>Chat</span>
+          </button>
+          <button class="nav-item" id="nav-dashboard" data-panel="dashboard">
+            <i data-lucide="activity"></i>
+            <span>Health</span>
+          </button>
+          <button class="nav-item" id="nav-activities" data-panel="activities">
+            <i data-lucide="sparkles"></i>
+            <span>Activities</span>
+          </button>
+          <button class="nav-item" id="nav-mood" data-panel="mood">
+            <i data-lucide="brain"></i>
+            <span>Mood Intel</span>
+          </button>
+          <button class="nav-item" id="nav-logs" data-panel="logs">
+            <i data-lucide="file-text"></i>
+            <span>Session Logs</span>
+          </button>
+          <button class="nav-item" id="nav-settings" data-panel="settings">
+            <i data-lucide="settings"></i>
+            <span>Settings</span>
+          </button>
+        </nav>
+
+        <!-- Webcam Panel -->
+        <div class="webcam-panel glass-card">
+          <div class="webcam-header">
+            <span class="webcam-label">Live Affect</span>
+            <button id="cam-toggle-btn" class="cam-toggle" title="Toggle Camera">
+              <i data-lucide="camera"></i>
+            </button>
+          </div>
+          <div class="webcam-container" id="webcam-container">
+            <video id="webcam-video" autoplay muted playsinline></video>
+            <canvas id="webcam-canvas"></canvas>
+            <div class="cam-offline" id="cam-offline">
+              <i data-lucide="camera-off"></i>
+              <span>Camera Off</span>
+            </div>
+          </div>
+          <div class="emotion-badges" id="emotion-badges">
+            <div class="emotion-badge" id="badge-dominant">
+              <span class="badge-emoji">😊</span>
+              <span class="badge-label" id="dominant-emotion-label">Calm</span>
+            </div>
+          </div>
+          <div class="emotion-bars" id="emotion-bars"></div>
+        </div>
+
+        <!-- Quick Health Stats -->
+        <div class="quick-stats glass-card">
+          <div class="quick-stat" id="stat-steps">
+            <i data-lucide="footprints"></i>
+            <div class="stat-info">
+              <span class="stat-value" id="steps-value">—</span>
+              <span class="stat-label">Steps</span>
+            </div>
+          </div>
+          <div class="quick-stat" id="stat-sleep">
+            <i data-lucide="moon"></i>
+            <div class="stat-info">
+              <span class="stat-value" id="sleep-value">—</span>
+              <span class="stat-label">Sleep</span>
+            </div>
+          </div>
+          <div class="quick-stat" id="stat-hr">
+            <i data-lucide="heart-pulse"></i>
+            <div class="stat-info">
+              <span class="stat-value" id="hr-value">—</span>
+              <span class="stat-label">Heart Rate</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="disclaimer">Not a medical service. Always consult a doctor.</div>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main-content">
+
+        <!-- Chat Panel -->
+        <section class="panel active" id="panel-chat">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h1>How are you feeling today?</h1>
+              <p class="panel-subtitle">I'm Aura — here to listen, support, and guide you.</p>
+            </div>
+            <div class="header-badges">
+              <div class="status-badge" id="voice-status-badge">
+                <i data-lucide="mic-off"></i>
+                <span>Voice Off</span>
+              </div>
+              <div class="status-badge" id="cam-status-badge">
+                <i data-lucide="camera-off"></i>
+                <span>Cam Off</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="chat-messages" id="chat-messages">
+            <!-- Messages injected by JS -->
+          </div>
+
+          <div class="chat-input-area">
+            <div class="prosody-bar" id="prosody-bar">
+              <div class="prosody-item" id="prosody-filler">
+                <span class="prosody-label">Fillers</span>
+                <span class="prosody-value" id="filler-count">0</span>
+              </div>
+              <div class="prosody-item" id="prosody-wpm">
+                <span class="prosody-label">WPM</span>
+                <span class="prosody-value" id="wpm-value">—</span>
+              </div>
+              <div class="prosody-item" id="prosody-tone">
+                <span class="prosody-label">Tone</span>
+                <span class="prosody-value" id="tone-value">Neutral</span>
+              </div>
+              <div class="waveform-container" id="waveform-container">
+                <canvas id="waveform-canvas" width="120" height="30"></canvas>
+              </div>
+            </div>
+
+            <div class="input-row">
+              <button id="voice-btn" class="icon-btn" title="Voice Input" aria-label="Toggle voice input">
+                <i data-lucide="mic"></i>
+              </button>
+              <button id="cam-btn" class="icon-btn" title="Toggle Camera" aria-label="Toggle camera">
+                <i data-lucide="camera"></i>
+              </button>
+              <div class="text-input-wrapper">
+                <textarea
+                  id="chat-input"
+                  placeholder="Share what's on your mind... (or press 🎤 to speak)"
+                  rows="1"
+                  aria-label="Message input"
+                ></textarea>
+              </div>
+              <button id="send-btn" class="send-btn" aria-label="Send message">
+                <i data-lucide="send"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Health Dashboard Panel -->
+        <section class="panel" id="panel-dashboard">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h1>Health Dashboard</h1>
+              <p class="panel-subtitle">Your wellness at a glance — integrated with your health data.</p>
+            </div>
+          </div>
+          <div class="dashboard-grid" id="dashboard-grid">
+            <!-- Dashboard cards injected by JS -->
+          </div>
+        </section>
+
+        <!-- Activities Panel -->
+        <section class="panel" id="panel-activities">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h1>Wellness Activities</h1>
+              <p class="panel-subtitle">Guided exercises to calm your mind and energize your body.</p>
+            </div>
+          </div>
+          <div class="activities-grid" id="activities-grid">
+            <!-- Activity cards injected by JS -->
+          </div>
+          <!-- Activity Player Modal -->
+          <div class="activity-modal hidden" id="activity-modal">
+            <div class="activity-modal-content glass-card">
+              <button class="activity-close-btn" id="activity-close-btn"><i data-lucide="x"></i></button>
+              <div id="activity-player"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Session Logs Panel -->
+        <section class="panel" id="panel-logs">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h1>Session Logs</h1>
+              <p class="panel-subtitle">Structured session data generated after each interaction milestone.</p>
+            </div>
+            <button id="export-logs-btn" class="btn-secondary">
+              <i data-lucide="download"></i> Export JSON
+            </button>
+          </div>
+          <div class="logs-container" id="logs-container">
+            <div class="empty-state" id="logs-empty">
+              <i data-lucide="file-text"></i>
+              <p>No logs yet. Start a conversation to see session data here.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Mood Intelligence Panel -->
+        <section class="panel" id="panel-mood">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h1>Mood Intelligence</h1>
+              <p class="panel-subtitle">Longitudinal mood tracking, emotion analytics, and depression risk assessment.</p>
+            </div>
+          </div>
+          <div class="mood-dashboard-grid" id="mood-dashboard-grid">
+            <div class="mood-empty-state">
+              <i data-lucide="brain"></i>
+              <p>Start chatting to build your mood intelligence profile.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings Panel -->
+        <section class="panel" id="panel-settings">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h1>Settings</h1>
+              <p class="panel-subtitle">Configure Aura, manage your data, and connect ML services.</p>
+            </div>
+          </div>
+          <div class="settings-container" id="settings-content">
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
