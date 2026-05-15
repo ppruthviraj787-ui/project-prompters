@@ -10,6 +10,8 @@ import { ActivitiesModule } from './modules/activities.js';
 import { JSONLogger } from './modules/jsonLogger.js';
 import { MoodDashboard } from './modules/moodDashboard.js';
 import { SettingsModule } from './modules/settings.js';
+import { JournalModule } from './modules/journal.js';
+import { OnboardingModule } from './modules/onboarding.js';
 
 // ── State ──────────────────────────────────────────────────────────────────
 let currentPanel = 'chat';
@@ -18,7 +20,10 @@ let dashboard = null;
 let activities = null;
 let moodDashboard = null;
 let settings = null;
+let journal = null;
 const logger = new JSONLogger();
+let sessionStart = Date.now();
+let sessionTimerInterval = null;
 
 // ── Navigation ─────────────────────────────────────────────────────────────
 function setupNavigation() {
@@ -29,6 +34,9 @@ function setupNavigation() {
     item.addEventListener('click', () => {
       const panelId = item.dataset.panel;
       switchPanel(panelId, navItems, panels);
+      // Close sidebar on mobile
+      document.getElementById('sidebar')?.classList.remove('mobile-open');
+      document.getElementById('sidebar-overlay')?.classList.add('hidden');
     });
   });
 }
@@ -41,13 +49,18 @@ function switchPanel(panelId, navItems, panels) {
   panels = panels || document.querySelectorAll('.panel');
 
   navItems.forEach(n => n.classList.toggle('active', n.dataset.panel === panelId));
-  panels.forEach(p => p.classList.toggle('active', p.id === `panel-${panelId}`));
+  panels.forEach(p => {
+    p.classList.remove('active', 'panel-exit');
+    if (p.id === `panel-${panelId}`) {
+      p.classList.add('active');
+    }
+  });
 
   // Lazy load dashboard on first visit
   if (panelId === 'dashboard' && dashboard) {
     dashboard.init();
     dashboard.bindRefreshBtn();
-    dashboard = null; // Prevent re-init (init handles its own state)
+    dashboard = null;
   }
 
   // Initialize mood dashboard on visit
@@ -58,10 +71,83 @@ function switchPanel(panelId, navItems, panels) {
   // Initialize settings on visit
   if (panelId === 'settings' && settings) {
     settings.init();
+    settings = null;
+  }
+
+  // Initialize journal on visit
+  if (panelId === 'journal' && journal) {
+    journal.init();
   }
 
   // Re-render logs
   if (panelId === 'logs') renderLogs();
+}
+
+// ── Mobile Sidebar ─────────────────────────────────────────────────────────
+function setupMobile() {
+  const hamburger = document.getElementById('hamburger-btn');
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+
+  hamburger?.addEventListener('click', () => {
+    sidebar?.classList.toggle('mobile-open');
+    overlay?.classList.toggle('hidden');
+  });
+
+  overlay?.addEventListener('click', () => {
+    sidebar?.classList.remove('mobile-open');
+    overlay?.classList.add('hidden');
+  });
+}
+
+// ── Session Timer ──────────────────────────────────────────────────────────
+function startSessionTimer() {
+  const timerEl = document.getElementById('session-timer-text');
+  sessionStart = Date.now();
+  sessionTimerInterval = setInterval(() => {
+    if (!timerEl) return;
+    const elapsed = Math.floor((Date.now() - sessionStart) / 1000);
+    const m = Math.floor(elapsed / 60);
+    const s = elapsed % 60;
+    timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+  }, 1000);
+}
+
+// ── Aurora Background ──────────────────────────────────────────────────────
+function initAurora() {
+  const canvas = document.getElementById('aurora-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let W, H, t = 0;
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    t += 0.003;
+
+    const gradients = [
+      { x: 0.2 + Math.sin(t * 0.7) * 0.15, y: 0.2 + Math.cos(t * 0.5) * 0.1, r: W * 0.55, color: 'rgba(124,92,252,0.07)' },
+      { x: 0.8 + Math.cos(t * 0.4) * 0.1, y: 0.8 + Math.sin(t * 0.6) * 0.1, r: W * 0.5, color: 'rgba(62,207,207,0.05)' },
+      { x: 0.5 + Math.sin(t * 0.3) * 0.2, y: 0.5 + Math.cos(t * 0.8) * 0.15, r: W * 0.4, color: 'rgba(242,92,123,0.03)' },
+    ];
+
+    gradients.forEach(g => {
+      const grd = ctx.createRadialGradient(g.x * W, g.y * H, 0, g.x * W, g.y * H, g.r);
+      grd.addColorStop(0, g.color);
+      grd.addColorStop(1, 'transparent');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, W, H);
+    });
+
+    requestAnimationFrame(draw);
+  }
+  draw();
 }
 
 // ── Session Logs ───────────────────────────────────────────────────────────
@@ -79,7 +165,6 @@ function renderLogs() {
 
   if (emptyState) emptyState.style.display = 'none';
 
-  // Render only new logs (performance)
   const existingCount = container.querySelectorAll('.log-entry').length;
   if (existingCount === logs.length) return;
 
@@ -117,25 +202,52 @@ function showToast(message, type = 'info', duration = 4000) {
   }, duration);
 }
 
+// ── XP Badge update ────────────────────────────────────────────────────────
+function updateXPBadge() {
+  const xp = parseInt(localStorage.getItem('aura_xp') || '0');
+  const badge = document.getElementById('xp-badge');
+  const total = document.getElementById('xp-total');
+  if (badge) badge.textContent = xp > 0 ? `${xp}xp` : '';
+  if (total) total.textContent = `${xp} XP`;
+}
+
+// ── Journal streak badge ───────────────────────────────────────────────────
+function updateJournalBadge() {
+  const entries = JSON.parse(localStorage.getItem('aura_journal_entries') || '[]');
+  const days = new Set(entries.map(e => e.timestamp?.slice(0, 10)));
+  let streak = 0;
+  let d = new Date();
+  while (true) {
+    const key = d.toISOString().slice(0, 10);
+    if (days.has(key)) { streak++; d.setDate(d.getDate() - 1); }
+    else break;
+  }
+  const badge = document.getElementById('journal-streak-badge');
+  if (badge) badge.textContent = streak > 0 ? `🔥${streak}` : '';
+}
+
 // ── Event Bus Bindings ─────────────────────────────────────────────────────
 function setupEventBusHandlers() {
-  // Toast from any module
   EventBus.on('toast', ({ type, message }) => showToast(message, type));
 
-  // Log creation from therapy engine / safety
   EventBus.on('log:create', (params) => {
     logger.log(params);
   });
 
-  // CBT thought detection — show toast
   EventBus.on('cbt:nat-detected', ({ label }) => {
-    // Subtle indicator
     console.info(`CBT: Detected "${label}" thought pattern`);
   });
 
-  // Safety high distress
   EventBus.on('safety:high-distress', () => {
     showToast('💛 It sounds like you\'re struggling. You\'re not alone.', 'warning', 6000);
+  });
+
+  EventBus.on('activity:xp-earned', ({ amount }) => {
+    updateXPBadge();
+  });
+
+  EventBus.on('journal:saved', () => {
+    updateJournalBadge();
   });
 }
 
@@ -151,7 +263,6 @@ function checkTimeContext() {
 
 // ── Lucide Icons Init ──────────────────────────────────────────────────────
 function initIcons() {
-  // Lucide is loaded as a script — wait for it
   const tryInit = () => {
     if (typeof lucide !== 'undefined') {
       lucide.createIcons();
@@ -164,47 +275,52 @@ function initIcons() {
 
 // ── App Boot ───────────────────────────────────────────────────────────────
 async function boot() {
-  // Init icons asap
   initIcons();
-
-  // Setup event bus handlers
+  initAurora();
   setupEventBusHandlers();
-
-  // Setup navigation
   setupNavigation();
-
-  // Setup export button
+  setupMobile();
   setupExportBtn();
-
-  // Check time context
   checkTimeContext();
+  startSessionTimer();
 
   // Init chat (primary module)
   chat = new ChatModule();
 
-  // Init dashboard (but lazy load data)
+  // Init dashboard (lazy load data)
   dashboard = new HealthDashboard();
-  // Preload health data for sidebar stats silently
   dashboard.init().then(() => {
-    dashboard = new HealthDashboard(); // Reset so lazy load triggers again on tab visit
+    dashboard = new HealthDashboard();
   });
 
   // Init activities
   activities = new ActivitiesModule();
 
-  // Init mood dashboard (but lazy load on tab visit)
+  // Init mood dashboard (lazy load on tab visit)
   moodDashboard = new MoodDashboard();
 
   // Init settings (lazy load on tab visit)
   settings = new SettingsModule();
+
+  // Init journal
+  journal = new JournalModule();
+
+  // Update XP / journal badges
+  updateXPBadge();
+  updateJournalBadge();
 
   // Initial icon render after DOM is populated
   setTimeout(() => {
     if (typeof lucide !== 'undefined') lucide.createIcons();
   }, 800);
 
+  // Show onboarding for new users
+  const onboarding = new OnboardingModule();
+  if (onboarding.shouldShow()) {
+    setTimeout(() => onboarding.show(), 800);
+  }
+
   console.info('🌀 Aura v2 initialized successfully');
 }
 
-// Boot when DOM is ready
 document.addEventListener('DOMContentLoaded', boot);

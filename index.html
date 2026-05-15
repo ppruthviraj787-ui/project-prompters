@@ -3,19 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Aura — AI-powered multimodal mental health companion using CBT, facial emotion analysis, and voice insights." />
-  <meta property="og:title" content="Aura — Your Mental Health Companion" />
+  <meta name="description" content="Aura v2 — AI-powered multimodal mental health companion using CBT, facial emotion analysis, and voice insights." />
+  <meta property="og:title" content="Aura v2 — Your Mental Health Companion" />
   <meta property="og:description" content="An empathetic AI ecosystem for mental wellness — powered by CBT, facial affect, and voice analysis." />
   <meta name="theme-color" content="#0a0e1a" />
-  <title>Aura — Mental Health Companion</title>
+  <title>Aura v2 — Mental Health Companion</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <link rel="stylesheet" href="./src/index.css" />
 </head>
 <body>
+  <!-- Aurora Background Canvas -->
+  <canvas id="aurora-canvas" class="aurora-bg"></canvas>
+
   <div id="app">
 
     <!-- Emergency Overlay -->
@@ -54,6 +57,17 @@
     <!-- Toast Container -->
     <div id="toast-container" class="toast-container"></div>
 
+    <!-- Mobile Header -->
+    <div class="mobile-header" id="mobile-header">
+      <div class="mobile-logo">
+        <span class="logo-icon-sm">🌀</span>
+        <span class="mobile-logo-text">Aura <span class="version-badge">v2</span></span>
+      </div>
+      <button class="hamburger-btn" id="hamburger-btn" aria-label="Toggle menu">
+        <i data-lucide="menu"></i>
+      </button>
+    </div>
+
     <!-- Main Layout -->
     <div class="app-layout">
 
@@ -62,15 +76,25 @@
         <div class="sidebar-header">
           <div class="logo">
             <div class="logo-icon">🌀</div>
-            <span class="logo-text">Aura</span>
+            <div>
+              <div class="logo-text-row">
+                <span class="logo-text">Aura</span>
+                <span class="version-chip">v2</span>
+              </div>
+              <div class="logo-tagline">Mental Health Companion</div>
+            </div>
           </div>
-          <div class="logo-tagline">Mental Health Companion</div>
         </div>
 
         <nav class="sidebar-nav">
           <button class="nav-item active" id="nav-chat" data-panel="chat">
             <i data-lucide="message-circle"></i>
             <span>Chat</span>
+          </button>
+          <button class="nav-item" id="nav-journal" data-panel="journal">
+            <i data-lucide="book-open"></i>
+            <span>Journal</span>
+            <span class="nav-badge" id="journal-streak-badge"></span>
           </button>
           <button class="nav-item" id="nav-dashboard" data-panel="dashboard">
             <i data-lucide="activity"></i>
@@ -79,6 +103,7 @@
           <button class="nav-item" id="nav-activities" data-panel="activities">
             <i data-lucide="sparkles"></i>
             <span>Activities</span>
+            <span class="nav-badge xp-badge" id="xp-badge"></span>
           </button>
           <button class="nav-item" id="nav-mood" data-panel="mood">
             <i data-lucide="brain"></i>
@@ -149,6 +174,9 @@
         </div>
       </aside>
 
+      <!-- Sidebar Overlay for mobile -->
+      <div class="sidebar-overlay hidden" id="sidebar-overlay"></div>
+
       <!-- Main Content -->
       <main class="main-content">
 
@@ -160,6 +188,10 @@
               <p class="panel-subtitle">I'm Aura — here to listen, support, and guide you.</p>
             </div>
             <div class="header-badges">
+              <div class="status-badge" id="session-timer-badge">
+                <i data-lucide="clock"></i>
+                <span id="session-timer-text">0:00</span>
+              </div>
               <div class="status-badge" id="voice-status-badge">
                 <i data-lucide="mic-off"></i>
                 <span>Voice Off</span>
@@ -171,9 +203,7 @@
             </div>
           </div>
 
-          <div class="chat-messages" id="chat-messages">
-            <!-- Messages injected by JS -->
-          </div>
+          <div class="chat-messages" id="chat-messages"></div>
 
           <div class="chat-input-area">
             <div class="prosody-bar" id="prosody-bar">
@@ -216,6 +246,19 @@
           </div>
         </section>
 
+        <!-- Journal Panel -->
+        <section class="panel" id="panel-journal">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h1>My Journal</h1>
+              <p class="panel-subtitle">Freewrite your thoughts or use structured CBT thought records.</p>
+            </div>
+          </div>
+          <div class="journal-wrapper" id="journal-container">
+            <!-- Injected by JournalModule -->
+          </div>
+        </section>
+
         <!-- Health Dashboard Panel -->
         <section class="panel" id="panel-dashboard">
           <div class="panel-header">
@@ -224,9 +267,7 @@
               <p class="panel-subtitle">Your wellness at a glance — integrated with your health data.</p>
             </div>
           </div>
-          <div class="dashboard-grid" id="dashboard-grid">
-            <!-- Dashboard cards injected by JS -->
-          </div>
+          <div class="dashboard-grid" id="dashboard-grid"></div>
         </section>
 
         <!-- Activities Panel -->
@@ -236,10 +277,12 @@
               <h1>Wellness Activities</h1>
               <p class="panel-subtitle">Guided exercises to calm your mind and energize your body.</p>
             </div>
+            <div class="activity-xp-display glass-card" id="activity-xp-display">
+              <span class="xp-icon">⚡</span>
+              <span class="xp-total" id="xp-total">0 XP</span>
+            </div>
           </div>
-          <div class="activities-grid" id="activities-grid">
-            <!-- Activity cards injected by JS -->
-          </div>
+          <div class="activities-grid" id="activities-grid"></div>
           <!-- Activity Player Modal -->
           <div class="activity-modal hidden" id="activity-modal">
             <div class="activity-modal-content glass-card">
@@ -292,8 +335,7 @@
               <p class="panel-subtitle">Configure Aura, manage your data, and connect ML services.</p>
             </div>
           </div>
-          <div class="settings-container" id="settings-content">
-          </div>
+          <div class="settings-container" id="settings-content"></div>
         </section>
 
       </main>

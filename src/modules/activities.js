@@ -1,11 +1,25 @@
 /**
- * Activities Module
- * Module A: Mindfulness (5-4-3-2-1 grounding, breathing)
- * Module B: Physical Movement (desk stretches)
+ * Activities Module v2
+ * Module A: Mindfulness (5-4-3-2-1 grounding, breathing, body scan, PMR)
+ * Module B: Physical Movement (desk stretches, mindful walk)
  * Module C: Sleep Hygiene (tips, wind-down)
+ * Module D: Growth (gratitude, journaling prompt)
+ * Includes XP system and recommended activities
  */
 
 import { EventBus } from '../utils/eventBus.js';
+
+// ── XP System ───────────────────────────────────────────────────────────────
+const XP_KEY = 'aura_xp';
+const XP_PER_ACTIVITY = { grounding: 15, breathing: 10, stretch: 15, walk: 10, sleep: 5, 'body-scan': 20, gratitude: 10, pmr: 20, 'journal-prompt': 10 };
+
+function addXP(activityId) {
+  const current = parseInt(localStorage.getItem(XP_KEY) || '0');
+  const earned = XP_PER_ACTIVITY[activityId] || 10;
+  localStorage.setItem(XP_KEY, current + earned);
+  EventBus.emit('activity:xp-earned', { amount: earned, total: current + earned });
+  return earned;
+}
 
 const ACTIVITIES = [
   {
@@ -61,6 +75,33 @@ const ACTIVITIES = [
     desc: 'Progressively relax each part of your body to release tension and cultivate deep awareness.',
     tags: ['Mindfulness', 'Relaxation', '8 min'],
     trigger: 'tension'
+  },
+  {
+    id: 'gratitude',
+    module: 'D',
+    icon: '🙏',
+    title: 'Gratitude List',
+    desc: 'Research shows that listing 3 things you are grateful for daily significantly improves wellbeing.',
+    tags: ['Positive', 'Growth', '3 min'],
+    trigger: 'low-mood'
+  },
+  {
+    id: 'pmr',
+    module: 'A',
+    icon: '💪',
+    title: 'Progressive Muscle Relaxation',
+    desc: 'Systematically tense and release muscle groups to release physical stress stored in the body.',
+    tags: ['Stress', 'Tension', '10 min'],
+    trigger: 'stress'
+  },
+  {
+    id: 'journal-prompt',
+    module: 'D',
+    icon: '✍️',
+    title: 'Guided Journal Prompt',
+    desc: 'A therapeutic writing prompt to help you process emotions and gain clarity.',
+    tags: ['Reflection', 'Growth', '5 min'],
+    trigger: 'reflection'
   }
 ];
 
@@ -409,6 +450,135 @@ function bodyScanPlayer() {
   };
 }
 
+function gratitudePlayer() {
+  return {
+    render: () => `
+      <div>
+        <h3 style="margin-bottom:4px">🙏 Gratitude Practice</h3>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:20px">List 3 things you are genuinely grateful for right now — big or small.</p>
+        ${[1,2,3].map(n => `
+          <div style="margin-bottom:14px">
+            <label style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Gratitude #${n}</label>
+            <input id="gratitude-${n}" class="grounding-item-input" style="width:100%" placeholder="I am grateful for..." />
+          </div>
+        `).join('')}
+        <div style="padding:12px;background:rgba(61,232,142,0.07);border:1px solid rgba(61,232,142,0.2);border-radius:12px;font-size:0.8rem;color:rgba(61,232,142,0.85);margin-bottom:16px">
+          💚 Research: consistent gratitude practice reduces depression symptoms by up to 35%
+        </div>
+        <button class="btn-primary" style="width:100%" id="gratitude-save-btn">Save & Complete 🙏</button>
+      </div>
+    `,
+    bind: (container) => {
+      container.querySelector('#gratitude-save-btn')?.addEventListener('click', () => {
+        document.getElementById('activity-modal')?.classList.add('hidden');
+        EventBus.emit('toast', { type: 'success', message: '🙏 Gratitude recorded. Your perspective shifts with practice.' });
+      });
+    }
+  };
+}
+
+function pmrPlayer() {
+  const groups = [
+    { name: 'Hands & Forearms', instruction: 'Make a tight fist. Hold 7 seconds, then release completely.', duration: 20 },
+    { name: 'Upper Arms (Biceps)', instruction: 'Flex your biceps hard. Hold, then let go.', duration: 20 },
+    { name: 'Shoulders', instruction: 'Shrug up to your ears, hold, then drop.', duration: 20 },
+    { name: 'Face & Jaw', instruction: 'Scrunch your face tightly, hold, then relax fully.', duration: 20 },
+    { name: 'Chest & Breathing', instruction: 'Take a deep breath and hold. Then exhale all tension.', duration: 20 },
+    { name: 'Stomach', instruction: 'Pull your stomach in tight, hold, release.', duration: 20 },
+    { name: 'Legs & Feet', instruction: 'Flex both thighs and curl toes, hold, then release.', duration: 20 },
+  ];
+  let current = 0;
+  let timer = null;
+  let running = false;
+  let secondsLeft = groups[0].duration;
+
+  return {
+    render: () => `
+      <div style="text-align:center">
+        <h3 style="margin-bottom:4px">💪 Progressive Muscle Relaxation</h3>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:16px">${groups.length} muscle groups · ~${Math.round(groups.length * 20 / 60)} minutes</p>
+        <div class="breathing-circle" id="pmr-circle">
+          <span id="pmr-group" style="font-size:0.82rem;padding:0 12px">${groups[0].name}</span>
+        </div>
+        <p id="pmr-instruction" style="color:var(--text-secondary);font-size:0.875rem;margin:14px 0;line-height:1.6">${groups[0].instruction}</p>
+        <div style="font-size:1.8rem;font-weight:700;color:var(--accent-secondary)" id="pmr-timer">${groups[0].duration}s</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:16px" id="pmr-progress">Group 1 of ${groups.length}</div>
+        <button class="btn-primary" id="pmr-start-btn">▶ Start</button>
+      </div>
+    `,
+    bind: (container) => {
+      const startBtn = container.querySelector('#pmr-start-btn');
+      startBtn?.addEventListener('click', () => {
+        if (!running) {
+          running = true; startBtn.textContent = '⏹ Stop';
+          function nextGroup() {
+            if (!running || current >= groups.length) {
+              running = false;
+              if (startBtn) startBtn.textContent = '✅ Complete';
+              container.querySelector('#pmr-instruction').textContent = 'Wonderful. Notice how your body feels lighter and more relaxed. 🌟';
+              EventBus.emit('toast', { type: 'success', message: '💪 PMR complete! Your muscles thank you.' });
+              return;
+            }
+            const g = groups[current];
+            secondsLeft = g.duration;
+            if (container.querySelector('#pmr-group')) container.querySelector('#pmr-group').textContent = g.name;
+            if (container.querySelector('#pmr-instruction')) container.querySelector('#pmr-instruction').textContent = g.instruction;
+            if (container.querySelector('#pmr-progress')) container.querySelector('#pmr-progress').textContent = `Group ${current+1} of ${groups.length}`;
+            clearInterval(timer);
+            timer = setInterval(() => {
+              if (!running) { clearInterval(timer); return; }
+              secondsLeft--;
+              if (container.querySelector('#pmr-timer')) container.querySelector('#pmr-timer').textContent = secondsLeft + 's';
+              if (secondsLeft <= 0) { clearInterval(timer); current++; setTimeout(nextGroup, 600); }
+            }, 1000);
+          }
+          nextGroup();
+        } else {
+          running = false; clearInterval(timer); startBtn.textContent = '▶ Resume';
+        }
+      });
+    }
+  };
+}
+
+function journalPromptPlayer() {
+  const prompts = [
+    'What emotion am I sitting with right now, and where do I feel it in my body?',
+    'What is one thing I wish someone understood about how I feel today?',
+    'What would I tell my past self from 5 years ago about what I know now?',
+    'What am I holding onto that no longer serves me?',
+    'What does a good day look like for me, and what makes it possible?'
+  ];
+  const prompt = prompts[Math.floor(Math.random() * prompts.length)];
+
+  return {
+    render: () => `
+      <div>
+        <h3 style="margin-bottom:4px">✍️ Journal Prompt</h3>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:16px">Today's therapeutic writing prompt</p>
+        <div style="padding:16px;background:rgba(124,92,252,0.1);border:1px solid rgba(124,92,252,0.25);border-radius:14px;margin-bottom:16px">
+          <p style="font-size:0.95rem;color:var(--text-primary);line-height:1.7;font-style:italic">"${prompt}"</p>
+        </div>
+        <textarea id="jp-text" style="width:100%;min-height:130px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:12px;color:var(--text-primary);font-family:inherit;font-size:0.875rem;resize:vertical;outline:none" placeholder="Write freely..."></textarea>
+        <button class="btn-primary" style="width:100%;margin-top:12px" id="jp-done-btn">Save to Journal ✍️</button>
+      </div>
+    `,
+    bind: (container) => {
+      container.querySelector('#jp-done-btn')?.addEventListener('click', () => {
+        const text = container.querySelector('#jp-text')?.value.trim();
+        if (text) {
+          const entries = JSON.parse(localStorage.getItem('aura_journal_entries') || '[]');
+          entries.unshift({ id: Date.now().toString(), type: 'freewrite', text: `Prompt: ${prompt}\n\n${text}`, timestamp: new Date().toISOString(), tags: ['prompted'] });
+          localStorage.setItem('aura_journal_entries', JSON.stringify(entries));
+          EventBus.emit('journal:saved', {});
+        }
+        document.getElementById('activity-modal')?.classList.add('hidden');
+        EventBus.emit('toast', { type: 'success', message: '✍️ Saved to your journal!' });
+      });
+    }
+  };
+}
+
 const PLAYERS = {
   grounding: groundingPlayer,
   breathing: breathingPlayer,
@@ -437,7 +607,10 @@ const PLAYERS = {
     }
   }),
   sleep: sleepPlayer,
-  'body-scan': bodyScanPlayer
+  'body-scan': bodyScanPlayer,
+  gratitude: gratitudePlayer,
+  pmr: pmrPlayer,
+  'journal-prompt': journalPromptPlayer
 };
 
 // ── Activities Module ──────────────────────────────────────────────────────
@@ -549,7 +722,8 @@ export class ActivitiesModule {
     bind(this.player);
 
     if (typeof lucide !== 'undefined') lucide.createIcons();
-    EventBus.emit('toast', { type: 'info', message: 'Activity started — take your time 🌿' });
+    const xp = XP_PER_ACTIVITY[id] || 10;
+    EventBus.emit('toast', { type: 'info', message: `Activity started — +${xp} XP on completion 🌿` });
   }
 
   _promptMoodAfter() {
@@ -604,15 +778,19 @@ export class ActivitiesModule {
 
     saveActivityLog(entry);
 
+    // Award XP
+    const earned = addXP(this.currentActivityId);
+    EventBus.emit('toast', { type: 'success', message: `⚡ +${earned} XP earned!` });
+
     // Show improvement feedback
     if (this.moodBefore !== null && moodAfter !== null) {
       const diff = moodAfter - this.moodBefore;
       if (diff > 0) {
-        EventBus.emit('toast', { type: 'success', message: `🌟 Mood improved by ${diff} point${diff > 1 ? 's' : ''}! ${this.currentActivityName} helped.` });
+        setTimeout(() => EventBus.emit('toast', { type: 'success', message: `🌟 Mood improved by ${diff} point${diff > 1 ? 's' : ''}! ${this.currentActivityName} helped.` }), 1200);
       } else if (diff === 0) {
-        EventBus.emit('toast', { type: 'info', message: `📊 Mood stayed steady. Every bit of self-care counts!` });
+        setTimeout(() => EventBus.emit('toast', { type: 'info', message: `📊 Mood stayed steady. Every bit of self-care counts!` }), 1200);
       } else {
-        EventBus.emit('toast', { type: 'info', message: `💙 It's okay if you're not feeling better yet. Progress isn't always linear.` });
+        setTimeout(() => EventBus.emit('toast', { type: 'info', message: `💙 Progress isn't always linear. Keep going. 💙` }), 1200);
       }
     }
 

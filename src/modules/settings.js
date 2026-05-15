@@ -26,6 +26,14 @@ export function getMLEnabled() {
   return loadPrefs().mlEnabled !== false; // default true
 }
 
+export function getPersona() {
+  return loadPrefs().persona || 'warm';
+}
+
+export function isPrivacyMode() {
+  return loadPrefs().privacyMode === true;
+}
+
 export class SettingsModule {
   constructor() {
     this.container = document.getElementById('settings-content');
@@ -42,6 +50,49 @@ export class SettingsModule {
   _render() {
     this.container.innerHTML = `
       <div class="settings-grid">
+
+        <!-- Persona -->
+        <div class="settings-section glass-card">
+          <div class="settings-section-header">
+            <span class="settings-icon">🎭</span>
+            <h3>Aura's Persona</h3>
+          </div>
+          <div class="settings-field">
+            <label class="settings-label">Response Style</label>
+            <div class="persona-options" id="persona-options">
+              ${[{id:'warm',icon:'💙',label:'Warm & Empathetic',desc:'Gentle, compassionate responses'},{id:'clinical',icon:'🧠',label:'Clinical & Direct',desc:'Evidence-based, structured'},{id:'motivational',icon:'🚀',label:'Motivational',desc:'Energetic, action-oriented'}].map(p => `
+                <button class="persona-btn ${(this.prefs.persona||'warm')===p.id?'active':''}" data-persona="${p.id}">
+                  <span class="persona-icon">${p.icon}</span>
+                  <div><div class="persona-label">${p.label}</div><div class="persona-desc">${p.desc}</div></div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Privacy & Accessibility -->
+        <div class="settings-section glass-card">
+          <div class="settings-section-header">
+            <span class="settings-icon">🔒</span>
+            <h3>Privacy & Accessibility</h3>
+          </div>
+          <div class="settings-field">
+            <label class="settings-toggle-label">
+              <input type="checkbox" id="settings-privacy-toggle" ${this.prefs.privacyMode ? 'checked' : ''}/>
+              <span class="settings-toggle-track"></span>
+              <span>Privacy Mode — don't save session logs</span>
+            </label>
+            <p class="settings-hint">Disables all localStorage logging. Mood analytics will not accumulate.</p>
+          </div>
+          <div class="settings-field">
+            <label class="settings-label">Font Size</label>
+            <div style="display:flex;align-items:center;gap:12px">
+              <input type="range" id="font-size-slider" min="14" max="20" value="${this.prefs.fontSize || 16}"
+                style="flex:1;accent-color:var(--accent-primary)" />
+              <span id="font-size-value" style="color:var(--accent-secondary);font-weight:600;min-width:32px">${this.prefs.fontSize || 16}px</span>
+            </div>
+          </div>
+        </div>
 
         <!-- Profile -->
         <div class="settings-section glass-card">
@@ -149,6 +200,38 @@ export class SettingsModule {
       savePrefs(this.prefs);
       EventBus.emit('toast', { type: 'success', message: '✅ Name updated!' });
     });
+
+    // Persona
+    document.querySelectorAll('.persona-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.persona-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.prefs.persona = btn.dataset.persona;
+        savePrefs(this.prefs);
+        EventBus.emit('toast', { type: 'info', message: `🎭 Persona set to ${btn.dataset.persona}` });
+      });
+    });
+
+    // Privacy Mode
+    document.getElementById('settings-privacy-toggle')?.addEventListener('change', (e) => {
+      this.prefs.privacyMode = e.target.checked;
+      savePrefs(this.prefs);
+      EventBus.emit('toast', { type: e.target.checked ? 'warning' : 'info',
+        message: e.target.checked ? '🔒 Privacy Mode ON — logs disabled' : '🔓 Privacy Mode OFF — logs enabled' });
+    });
+
+    // Font size
+    document.getElementById('font-size-slider')?.addEventListener('input', (e) => {
+      const size = parseInt(e.target.value);
+      document.documentElement.style.fontSize = size + 'px';
+      document.getElementById('font-size-value').textContent = size + 'px';
+      this.prefs.fontSize = size;
+      savePrefs(this.prefs);
+    });
+    // Apply saved font size on load
+    if (this.prefs.fontSize) {
+      document.documentElement.style.fontSize = this.prefs.fontSize + 'px';
+    }
 
     // API Key
     document.getElementById('settings-api-key')?.addEventListener('change', (e) => {

@@ -70,10 +70,10 @@ export class HealthDashboard {
       ${this._stepsCard(data)}
       ${this._sleepCard(data)}
       ${this._heartRateCard(data)}
+      ${this._weeklyCard(data)}
       ${this._insightsCard(data)}
     `;
 
-    // Render charts after DOM update
     requestAnimationFrame(() => {
       this._renderStepsChart(data);
       this._renderSleepChart(data);
@@ -81,7 +81,49 @@ export class HealthDashboard {
     });
   }
 
+  _trendArrow(current, history, higherIsBetter = true) {
+    if (!history?.length) return '';
+    const avg = history.slice(0, -1).reduce((s, d) => s + (d.hours || d.steps || d.bpm || 0), 0) / Math.max(history.length - 1, 1);
+    const diff = current - avg;
+    const pct = Math.abs(diff / avg * 100).toFixed(0);
+    if (Math.abs(diff) < avg * 0.03) return `<span class="trend-arrow neutral" title="Stable">→ <span class="trend-pct">~0%</span></span>`;
+    const up = diff > 0;
+    const good = higherIsBetter ? up : !up;
+    return `<span class="trend-arrow ${good ? 'up' : 'down'}" title="vs last 7d avg">${up ? '↑' : '↓'} <span class="trend-pct">${pct}%</span></span>`;
+  }
+
+  _weeklyCard(data) {
+    const avgSleep = data.sleepHistory?.length
+      ? (data.sleepHistory.reduce((s, d) => s + d.hours, 0) / data.sleepHistory.length).toFixed(1) : '—';
+    const avgHR = data.hrTimeline?.length
+      ? Math.round(data.hrTimeline.reduce((s, d) => s + d.bpm, 0) / data.hrTimeline.length) : '—';
+    const weekSteps = data.stepsHistory?.reduce((s, d) => s + (d.steps || 0), 0)?.toLocaleString() || '—';
+    return `
+      <div class="dashboard-card glass-card" style="grid-column:span 2">
+        <div class="dashboard-card-header">
+          <span class="dashboard-card-title">This Week's Summary</span>
+          <div class="dashboard-card-icon" style="background:rgba(62,207,207,0.12)">📊</div>
+        </div>
+        <div class="weekly-summary-grid">
+          <div class="weekly-stat">
+            <div class="weekly-stat-value" style="color:var(--accent-green)">${weekSteps}</div>
+            <div class="weekly-stat-label">Total Steps</div>
+          </div>
+          <div class="weekly-stat">
+            <div class="weekly-stat-value" style="color:var(--accent-blue)">${avgSleep}h</div>
+            <div class="weekly-stat-label">Avg Sleep</div>
+          </div>
+          <div class="weekly-stat">
+            <div class="weekly-stat-value" style="color:var(--accent-rose)">${avgHR} bpm</div>
+            <div class="weekly-stat-label">Avg Heart Rate</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   _stepsCard(data) {
+    const arrow = this._trendArrow(data.steps, data.stepsHistory, true);
     const insightHtml = data.steps < 3000
       ? `<div class="health-insight warn"><span>⚠️</span> Low activity — try a short walk</div>`
       : data.steps >= 8000
@@ -108,7 +150,10 @@ export class HealthDashboard {
             <span class="radial-label">Goal</span>
           </div>
         </div>
-        <div class="dashboard-value" style="text-align:center;font-size:1.8rem">${data.steps.toLocaleString()}<span class="dashboard-unit"> steps</span></div>
+        <div class="dashboard-value" style="text-align:center;font-size:1.8rem;display:flex;align-items:center;justify-content:center;gap:10px">
+          ${data.steps.toLocaleString()}<span class="dashboard-unit"> steps</span>
+          ${arrow}
+        </div>
         ${insightHtml}
       </div>
     `;
@@ -118,6 +163,7 @@ export class HealthDashboard {
     const quality = data.sleepLast >= 7.5 ? 'good' : data.sleepLast >= 6 ? 'info' : 'warn';
     const qualityEmoji = { good: '✅', info: 'ℹ️', warn: '⚠️' }[quality];
     const qualityText = { good: 'Excellent sleep — well done!', info: `Fair sleep — aim for 7-8h`, warn: 'Poor sleep affects mood & focus' }[quality];
+    const arrow = this._trendArrow(data.sleepLast, data.sleepHistory, true);
 
     return `
       <div class="dashboard-card glass-card">
@@ -125,7 +171,10 @@ export class HealthDashboard {
           <span class="dashboard-card-title">Sleep Last Night</span>
           <div class="dashboard-card-icon" style="background:rgba(79,163,232,0.12)">🌙</div>
         </div>
-        <div class="dashboard-value">${data.sleepLast}<span class="dashboard-unit">h</span></div>
+        <div class="dashboard-value" style="display:flex;align-items:center;gap:10px">
+          ${data.sleepLast}<span class="dashboard-unit">h</span>
+          ${arrow}
+        </div>
         <div class="dashboard-meta">Quality: ${data.sleepQuality}</div>
         <div class="chart-container">
           <canvas id="sleep-chart"></canvas>
@@ -140,6 +189,8 @@ export class HealthDashboard {
     const qualityText = data.hrCurrent > 90
       ? `Elevated (${data.hrCurrent} bpm) — breathing exercise may help`
       : `Normal range (resting: ${data.hrResting} bpm)`;
+    const hrHistory = data.hrTimeline?.map(d => ({ bpm: d.bpm }));
+    const arrow = this._trendArrow(data.hrCurrent, hrHistory, false); // lower HR is better
 
     return `
       <div class="dashboard-card glass-card">
@@ -147,7 +198,10 @@ export class HealthDashboard {
           <span class="dashboard-card-title">Heart Rate</span>
           <div class="dashboard-card-icon" style="background:rgba(242,92,123,0.12)">❤️</div>
         </div>
-        <div class="dashboard-value" style="color:var(--accent-rose)">${data.hrCurrent}<span class="dashboard-unit"> bpm</span></div>
+        <div class="dashboard-value" style="color:var(--accent-rose);display:flex;align-items:center;gap:10px">
+          ${data.hrCurrent}<span class="dashboard-unit" style="color:var(--accent-rose)"> bpm</span>
+          ${arrow}
+        </div>
         <div class="dashboard-meta">Resting: ${data.hrResting} bpm</div>
         <div class="chart-container">
           <canvas id="hr-chart"></canvas>

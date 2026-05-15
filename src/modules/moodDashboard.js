@@ -68,10 +68,14 @@ export class MoodDashboard {
     const activityEff = getActivityEffectiveness();
 
     const hasData = daily.some(d => d.sessionCount > 0);
+    const streak = this._calcStreak();
+    const insights = this._generateInsights(daily, trend, sleepCorr, activityEff);
 
     this.grid.innerHTML = `
+      ${this._streakCard(streak)}
       ${this._fusionCard()}
       ${this._trendCard(trend)}
+      ${this._insightsCard(insights)}
       ${this._moodTrajectoryCard(hasData)}
       ${this._emotionRadarCard(hasData)}
       ${this._riskTimelineCard(hasData)}
@@ -97,7 +101,110 @@ export class MoodDashboard {
     this.initialized = true;
   }
 
+  // ── Streak & Insights Helpers ────────────────────────────────────────────
+
+  _calcStreak() {
+    const logs = JSON.parse(localStorage.getItem('aura_session_logs') || '[]');
+    const days = new Set(logs.map(l => l.timestamp?.slice(0, 10)).filter(Boolean));
+    let streak = 0;
+    const d = new Date();
+    while (true) {
+      const key = d.toISOString().slice(0, 10);
+      if (days.has(key)) { streak++; d.setDate(d.getDate() - 1); }
+      else break;
+    }
+    return streak;
+  }
+
+  _generateInsights(daily, trend, sleepCorr, activityEff) {
+    const insights = [];
+    const activeDays = daily.filter(d => d.sessionCount > 0).length;
+
+    if (activeDays === 0) {
+      return ['Start chatting with Aura to unlock personalised weekly insights.'];
+    }
+
+    // Trend insight
+    if (trend.trend === 'improving' && trend.dataPoints >= 3) {
+      insights.push(`📈 Your mood has been trending **upward** this week — great momentum!`);
+    } else if (trend.trend === 'declining' && trend.dataPoints >= 3) {
+      insights.push(`📉 Your mood shows a slight **downward trend** — extra self-care might help.`);
+    } else if (trend.trend === 'stable') {
+      insights.push(`➡️ Your mood has been **stable** this week — consistency is valuable.`);
+    }
+
+    // Most active day
+    const mostActive = daily.reduce((best, d) => d.sessionCount > (best?.sessionCount || 0) ? d : best, null);
+    if (mostActive?.sessionCount > 0) {
+      insights.push(`📅 You were most active on **${mostActive.dayLabel}** with ${mostActive.sessionCount} session${mostActive.sessionCount > 1 ? 's' : ''}.`);
+    }
+
+    // Dominant emotion
+    const emotionCounts = {};
+    daily.forEach(d => {
+      Object.entries(d.emotionCounts || {}).forEach(([e, c]) => {
+        emotionCounts[e] = (emotionCounts[e] || 0) + c;
+      });
+    });
+    const topEmotion = Object.entries(emotionCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (topEmotion && topEmotion !== 'neutral') {
+      const emojiMap = { joy: '😊', happy: '😊', sadness: '😢', sad: '😢', anger: '😠', angry: '😠', fear: '😰', fearful: '😰', surprise: '😲', disgust: '😒' };
+      insights.push(`${emojiMap[topEmotion] || '🎭'} Your most frequent emotional state this week was **${topEmotion}**.`);
+    }
+
+    // Sleep correlation
+    if (sleepCorr.strength === 'strong' && sleepCorr.correlation > 0) {
+      insights.push(`🌙 Strong link detected: **more sleep → better next-day mood** for you (r=${sleepCorr.correlation}).`);
+    }
+
+    // Top activity
+    const topActivity = activityEff.filter(a => a.avgImprovement > 0).sort((a, b) => b.avgImprovement - a.avgImprovement)[0];
+    if (topActivity) {
+      insights.push(`🌱 **${topActivity.name}** is your most effective activity (+${topActivity.avgImprovement} avg mood).`);
+    }
+
+    return insights.slice(0, 4);
+  }
+
   // ── Card Templates ──────────────────────────────────────────────────────
+
+  _streakCard(streak) {
+    const msg = streak === 0 ? 'No streak yet — chat today to start!' :
+      streak === 1 ? 'Day 1! Let\'s keep the momentum.' :
+      streak < 7 ? `${streak} days in a row — you\'re building a habit!` :
+      `${streak} days straight — incredible consistency! 🏆`;
+    return `
+      <div class="dashboard-card glass-card mood-trend-card">
+        <div class="dashboard-card-header">
+          <span class="dashboard-card-title">Active Streak</span>
+          <div class="dashboard-card-icon" style="background:rgba(249,168,83,0.12)">🔥</div>
+        </div>
+        <div class="trend-direction" style="color:var(--accent-warm);font-size:2.5rem;line-height:1;margin:8px 0">${streak}</div>
+        <div class="trend-slope" style="color:var(--text-muted);font-size:0.72rem;text-transform:uppercase;letter-spacing:1px">Consecutive Days</div>
+        <div class="trend-message" style="margin-top:8px">${msg}</div>
+      </div>
+    `;
+  }
+
+  _insightsCard(insights) {
+    return `
+      <div class="dashboard-card glass-card" style="grid-column:span 2">
+        <div class="dashboard-card-header">
+          <span class="dashboard-card-title">Weekly Insights</span>
+          <div class="dashboard-card-icon" style="background:rgba(124,92,252,0.12)">✨</div>
+        </div>
+        <div class="mood-insights-list">
+          ${insights.map(ins => `
+            <div class="mood-insight-item">
+              <span>${ins.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // ── Original Card Templates ──────────────────────────────────────────────
 
   _fusionCard() {
     return `

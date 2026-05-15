@@ -7,7 +7,26 @@
 import { EventBus } from '../utils/eventBus.js';
 import { analyzeText, computeFusionScore } from '../utils/mlAPI.js';
 import { calculateRiskScore } from '../utils/moodAnalytics.js';
-import { getUserName, getMLEnabled } from '../modules/settings.js';
+import { getUserName, getMLEnabled, getPersona, isPrivacyMode } from '../modules/settings.js';
+
+// ── Persona Response Modifiers ─────────────────────────────────────────────
+const PERSONA_MODIFIERS = {
+  warm: {
+    openingPrefix: '',
+    closingNote: ' Remember — I\'m here with you, every step of the way. 💙',
+    cbtIntro: '💡 Here\'s a gentle reframe to consider:'
+  },
+  clinical: {
+    openingPrefix: 'Based on what you\'ve shared: ',
+    closingNote: ' Consider tracking this pattern in your journal for further reflection.',
+    cbtIntro: '💡 CBT Cognitive Reframe:'
+  },
+  motivational: {
+    openingPrefix: 'You\'re doing great by talking about this! ',
+    closingNote: ' Every conversation like this is a step forward. Keep going! 🚀',
+    cbtIntro: '💡 Let\'s flip this thought:'
+  }
+};
 
 // ── Negative Automatic Thought Patterns (CBT) ──────────────────────────────
 const NAT_PATTERNS = {
@@ -102,6 +121,8 @@ export class TherapyEngine {
     this.lastProsody = null;
     this.sessionContext = [];
     this.mlAvailable = false;
+    this.phq9Prompted = false;
+    this.natThemeHistory = []; // multi-turn CBT tracking
 
     // Keep up with health data
     EventBus.on('health:data', (data) => { this.lastHealthData = data; });
@@ -246,41 +267,69 @@ export class TherapyEngine {
     });
     const riskScore = calculateRiskScore(text, this.lastHealthData);
 
+    // ── Persona ──
+    const persona = getPersona();
+    const mod = PERSONA_MODIFIERS[persona] || PERSONA_MODIFIERS.warm;
+
+    // ── Multi-turn CBT theme tracking ──
+    if (detectedNAT) {
+      this.natThemeHistory.push(detectedNAT.label);
+      if (this.natThemeHistory.length > 10) this.natThemeHistory.shift();
+    }
+    const repeatedTheme = this.natThemeHistory.length >= 3 &&
+      this.natThemeHistory.slice(-3).every(t => t === this.natThemeHistory[this.natThemeHistory.length - 1]);
+    if (repeatedTheme && cbtReframe) {
+      cbtReframe = `I've noticed this "${this.natThemeHistory[this.natThemeHistory.length-1]}" pattern coming up a few times. ${cbtReframe} It may be worth exploring this deeper — consider writing about it in your journal.`;
+    }
+
+    // ── PHQ-9 Lite trigger (after 8 messages, once per session) ──
+    let phq9Nudge = '';
+    if (this.messageCount === 8 && !this.phq9Prompted) {
+      this.phq9Prompted = true;
+      phq9Nudge = `\n\n**Quick Wellbeing Check-In** 📋\nWe've been talking for a bit — would you like to take a 2-minute mood check? It helps me understand you better.`;
+    }
+
     // ── Build response ──
     const opening = OPENING_RESPONSES[this.messageCount % OPENING_RESPONSES.length](this.userName);
     const acknowledgment = this._buildAcknowledgment(text, effectiveEmotion);
 
     let responseText = '';
+    if (mod.openingPrefix && this.messageCount > 1) responseText += mod.openingPrefix;
     if (prefix) responseText += prefix + ' ';
     if (this.messageCount === 1) responseText += opening + ' ';
     responseText += acknowledgment;
     responseText += mlNote;
     responseText += prosodyNote;
     responseText += healthNote;
+    responseText += mod.closingNote;
+    responseText += phq9Nudge;
 
     if (suggestedActivity) {
-      responseText += ` Would you like to try a short ${suggestedActivity} exercise? It might help right now.`;
+      responseText += `\n\n🌱 *Suggested:* ${suggestedActivity} — might help right now.`;
     }
 
     const quickReplies = this._generateQuickReplies(text, effectiveEmotion, detectedNAT);
+    if (phq9Nudge) quickReplies.unshift('Yes, let\'s do the check-in');
 
-    // Emit log event with enhanced data
-    EventBus.emit('log:create', {
-      sentimentScore: sentiment,
-      detectedEmotion: effectiveEmotion,
-      recommendedActivity: suggestedActivity,
-      safetyStatus: 'OK',
-      voiceProsody: prosody,
-      fusionScore,
-      riskScore,
-      mlEmotions,
-      mlAvailable: this.mlAvailable,
-      healthContext: this.lastHealthData ? {
-        steps: this.lastHealthData.steps,
-        sleepLast: this.lastHealthData.sleepLast,
-        hrCurrent: this.lastHealthData.hrCurrent
-      } : null
-    });
+    // Emit log event — skip if privacy mode
+    if (!isPrivacyMode()) {
+      EventBus.emit('log:create', {
+        sentimentScore: sentiment,
+        detectedEmotion: effectiveEmotion,
+        recommendedActivity: suggestedActivity,
+        safetyStatus: 'OK',
+        voiceProsody: prosody,
+        fusionScore,
+        riskScore,
+        mlEmotions,
+        mlAvailable: this.mlAvailable,
+        healthContext: this.lastHealthData ? {
+          steps: this.lastHealthData.steps,
+          sleepLast: this.lastHealthData.sleepLast,
+          hrCurrent: this.lastHealthData.hrCurrent
+        } : null
+      });
+    }
 
     return this._buildResponse(responseText, cbtReframe, suggestedActivity, sentiment, fusionScore, riskScore, mlEmotions, quickReplies);
   }
